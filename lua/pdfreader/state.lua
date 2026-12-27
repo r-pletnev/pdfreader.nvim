@@ -261,8 +261,7 @@ function State:get_next_page(buffer)
 	if book == nil then
 		return
 	end
-	book:get_next_page(self.opts)
-	book:display_page(buffer, nil, self.opts)
+	book:display_page(buffer, book.current_page_number + 1, self.opts)
 	if self.opts.autosave then
 		vim.schedule(function()
 			self:dump()
@@ -276,8 +275,7 @@ function State:get_prev_page(buffer)
 	if book == nil then
 		return
 	end
-	book:get_prev_page(self.opts)
-	book:display_page(buffer, nil, self.opts)
+	book:display_page(buffer, math.max(1, book.current_page_number - 1), self.opts)
 	if self.opts.autosave then
 		vim.schedule(function()
 			self:dump()
