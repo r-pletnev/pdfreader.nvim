@@ -123,7 +123,7 @@ function State:load()
 		self.books = restored.books
 		for _, book in pairs(self.books) do
 			setmetatable(book, Book)
-			book.pages = {}
+			book.pages = nil
 			for key, bookmark in pairs(book.bookmarks) do
 				book[key] = setmetatable(bookmark, Bookmark)
 			end

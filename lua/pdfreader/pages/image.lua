@@ -1,3 +1,4 @@
+local cache = require("pdfreader.pages.cache")
 local Page = require("pdfreader.pages.base")
 local utils = require("pdfreader.utils")
 local Image = require("pdfreader.image")
@@ -10,15 +11,17 @@ ImagePage.__index = ImagePage
 ---@param filepath filepath
 ---@param page_number page_number
 ---@param opts pdfreader.Options
----@return pdfreader.ImagePage
-function ImagePage:new(filepath, page_number, opts)
-	local instance = setmetatable(self, ImagePage)
-	local src =
-		utils.convert_pdf_to_png(self.get_input_filepath(filepath, page_number), self.get_output_filepath(), opts)
-	instance.image = Image.new(src, opts)
-	instance.color_mode = opts.mode
-	instance.page_number = page_number
-	return instance
+---@param cache_path string
+---@return pdfreader.ImagePage?
+function ImagePage:new(filepath, page_number, opts, cache_path)
+	local ready = cache.ensure(cache_path, function(output)
+		local _, success = utils.convert_pdf_to_png(self.get_input_filepath(filepath, page_number), output, opts)
+		return success
+	end)
+	if not ready then
+		return nil
+	end
+	return self:from_dump(cache_path, page_number, opts)
 end
 
 ---@param src filetype
@@ -26,7 +29,7 @@ end
 ---@param opts pdfreader.Options
 ---@return pdfreader.ImagePage
 function ImagePage:from_dump(src, page_number, opts)
-	local instance = setmetatable(self, ImagePage)
+	local instance = setmetatable({}, ImagePage)
 	--TODO: Add check for file exists
 	instance.image = Image.new(src, opts)
 	instance.color_mode = opts.mode
@@ -40,11 +43,6 @@ end
 function ImagePage.get_input_filepath(filepath, page_number)
 	local page_number = math.max(0, page_number - 1)
 	return string.format("%s[%s]", filepath, page_number)
-end
-
----@return string
-function ImagePage.get_output_filepath()
-	return string.format("%s.png", vim.fn.tempname())
 end
 
 ---@param buffer number

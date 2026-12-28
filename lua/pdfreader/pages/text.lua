@@ -1,3 +1,4 @@
+local cache = require("pdfreader.pages.cache")
 local Page = require("pdfreader.pages.base")
 local utils = require("pdfreader.utils")
 
@@ -9,14 +10,16 @@ TextPage.__index = TextPage
 ---@param filepath filepath
 ---@param page_number page_number
 ---@param opts pdfreader.Options
----@return pdfreader.TextPage
-function TextPage:new(filepath, page_number, opts)
-	local instance = setmetatable({}, TextPage)
-	local text = utils.convert_pdf_to_text(filepath, page_number)
-	instance.text = text
-	instance.color_mode = opts.mode
-	instance.page_number = page_number
-	return instance
+---@param cache_path string
+---@return pdfreader.TextPage?
+function TextPage:new(filepath, page_number, opts, cache_path)
+	local ready = cache.ensure(cache_path, function(output)
+		return utils.convert_pdf_to_text(filepath, page_number, output)
+	end)
+	if not ready then
+		return nil
+	end
+	return self:from_dump(table.concat(vim.fn.readfile(cache_path, "b"), "\n"), page_number, opts)
 end
 
 ---@param text string

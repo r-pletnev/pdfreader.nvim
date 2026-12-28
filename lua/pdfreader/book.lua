@@ -4,12 +4,12 @@ local ImagePage = require("pdfreader.pages.image")
 local TextPage = require("pdfreader.pages.text")
 local Bookmark = require("pdfreader.bookmarks")
 local tocParser = require("pdfreader.toc")
+local cache = require("pdfreader.pages.cache")
 
 ---@alias datetime string|osdate
 
 ---@class pdfreader.Book
 ---@field id string
----@field pages table<string,pdfreader.Page>
 ---@field bookmarks table<string,pdfreader.Bookmark>
 ---@field scale? number
 ---@field filepath string: path to the PDF file
@@ -21,6 +21,7 @@ local tocParser = require("pdfreader.toc")
 ---@field get_current_page fun(self:pdfreader.Book, opts?:pdfreader.Options): pdfreader.Page
 ---@field get_next_page fun(self:pdfreader.Book,  opts?:pdfreader.Options): pdfreader.Page
 ---@field get_prev_page fun(self:pdfreader.Book,  opts?:pdfreader.Options): pdfreader.Page
+---@field version? string
 local Book = {}
 Book.__index = Book
 
@@ -48,8 +49,8 @@ function Book.new(filepath)
 	self.filepath = filepath
 	self.filename = vim.fn.fnamemodify(filepath, ":t:r")
 	self.current_page_number = current_page_number
-	self.pages = {}
 	self.bookmarks = {}
+	self.version = cache.version(filepath)
 	local number_of_pages = utils.get_pdf_page_count(filepath)
 	if number_of_pages ~= nil then
 		self.number_of_pages = number_of_pages
@@ -66,7 +67,9 @@ end
 function Book:dump()
 	local pickle = {}
 	for key, value in pairs(self) do
-		pickle[key] = key == "pages" and {} or value
+		if key ~= "version" then
+			pickle[key] = value
+		end
 	end
 	return pickle
 end
@@ -87,31 +90,27 @@ end
 
 ---@param page_number page_number
 ---@param opts pdfreader.Options
----@return pdfreader.Page
+---@return pdfreader.Page?
 function Book:get_page(page_number, opts)
-	local page = self.pages[tostring(page_number)]
-	if opts.mode == utils.VIEW_MODES.text then
-		page = TextPage:new(self.filepath, page_number, opts)
-	else
-		page = ImagePage:new(self.filepath, page_number, opts)
+	local version = cache.version(self.filepath)
+	if not version then
+		vim.notify("PDFReader: cannot access " .. self.filepath, vim.log.levels.ERROR)
+		return nil
 	end
+	if self.version ~= version then
+		-- A restored or replaced document may have a different page count.
+		self.number_of_pages = utils.get_pdf_page_count(self.filepath)
+		self.version = version
+	end
+	if self.number_of_pages then
+		page_number = math.min(page_number, self.number_of_pages)
+	end
+	local cache_path = cache.path(version, page_number, opts.mode)
 
-	--TODO: Handle previous pages
-	-- if page == nil or page.color_mode ~= opts.mode then
-	-- 	if opts.mode == utils.VIEW_MODES.text then
-	-- 		page = TextPage:new(self.filepath, page_number, opts)
-	-- 	else
-	-- 		page = ImagePage:new(self.filepath, page_number, opts)
-	-- 	end
-	-- else
-	-- 	if opts.mode == utils.VIEW_MODES.text then
-	-- 		page = TextPage:from_dump(page.text, page.page_number, opts)
-	-- 	else
-	-- 		page = ImagePage:from_dump(page.src, page.page_number, opts)
-	-- 	end
-	-- end
-	self.pages[tostring(page_number)] = page
-	return page
+	if opts.mode == utils.VIEW_MODES.text then
+		return TextPage:new(self.filepath, page_number, opts, cache_path .. ".txt")
+	end
+	return ImagePage:new(self.filepath, page_number, opts, cache_path .. ".png")
 end
 
 ---@param opts pdfreader.Options
@@ -149,13 +148,9 @@ end
 ---@param opts pdfreader.Options
 function Book:display_page(bufnr, page_number, opts)
 	self.read_at = os.date("%Y-%m-%d %H:%M:%S")
-	local page_number = page_number or self.current_page_number
-	if self.number_of_pages ~= nil then
-		page_number = math.min(page_number, self.number_of_pages)
-	end
-	local page = self:get_page(page_number, opts)
+	local page = self:get_page(page_number or self.current_page_number, opts)
 	if page then
-		self.current_page_number = page_number
+		self.current_page_number = page.page_number
 		vim.schedule(function()
 			page:render(bufnr, self.scale)
 			self:show_statusline(bufnr, opts)
