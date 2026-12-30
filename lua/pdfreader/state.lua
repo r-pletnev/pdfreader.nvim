@@ -225,17 +225,14 @@ end
 
 --#endregion picker_functions
 
----Redraw book page on the current buffer
----@param filepath filepath
-function State:redraw(filepath)
+---Redraw the book displayed in the given buffer.
+---@param buffer number
+function State:redraw(buffer)
+	local filepath = Book.get_book_filepath_from_buf_var(buffer) or vim.api.nvim_buf_get_name(buffer)
 	local book = self:get_book(filepath)
-	if book == nil then
-		return
+	if book then
+		book:display_page(buffer, nil, self.opts, true)
 	end
-	local bufnr = vim.fn.bufadd(filepath)
-	vim.fn.bufload(bufnr)
-	vim.api.nvim_win_set_buf(0, bufnr)
-	book:display_page(bufnr, nil, self.opts)
 end
 
 ---@param buffer number

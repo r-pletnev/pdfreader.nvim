@@ -58,6 +58,18 @@ M.convert_pdf_to_png = function(input_filepath, output_filepath, config)
 	return output_filepath
 end
 
+function M.convert_pdf_to_png_async(input_filepath, output_filepath, config, callback)
+  local cmd = get_magick_cmd_presets(input_filepath, output_filepath, config.mode)
+  local ok, err = pcall(vim.system, cmd, { text = true }, function(result)
+    vim.schedule(function()
+      callback(result.code == 0, result.stderr)
+    end)
+  end)
+  if not ok then
+    vim.schedule(function() callback(false, tostring(err)) end)
+  end
+end
+
 ---convert pdf to text by pdftotext
 ---@param filepath filepath
 ---@param page_number page_number
