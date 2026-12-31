@@ -1,56 +1,61 @@
 local api = require("snacks.image")
 
----@class pdfreader.Image
----@field src string
----@field mode mode
 local Image = {}
 Image.__index = Image
 Image.DEFAULT_SCALE = 60
 
----render image via api
----@param buffer any
----@param filepath any
----@param scale? number
-local function api_render_image(buffer, filepath, scale)
-	local opts = { auto_resize = nil }
-	if scale then
-		opts.height = scale
-	end
-	api.placement.new(buffer, filepath, opts)
+-- Only previously placed images may need to be resent. Fresh images are
+-- transmitted by Snacks when their identification completes.
+local images = setmetatable({}, { __mode = "v" })
 
-	vim.bo[buffer].modifiable = true
-	vim.bo[buffer].modified = true
-	vim.api.nvim_buf_set_lines(buffer, -1, -1, false, { "" })
-	vim.bo[buffer].modifiable = false
-	vim.bo[buffer].modified = false
+local function dimensions(buffer, scale, reserved_rows)
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_buf(win) == buffer and vim.api.nvim_win_get_config(win).relative == "" then
+      return math.max(1, vim.api.nvim_win_get_width(win)),
+        math.max(1, vim.api.nvim_win_get_height(win) - (reserved_rows or 0) + (scale or 0))
+    end
+  end
+  return math.max(1, vim.o.columns), math.max(1, Image.DEFAULT_SCALE + (scale or 0))
 end
 
-local function api_delete_image(buffer)
-	api.placement.clean(buffer)
-end
-
----@param src string
----@param opts? pdfreader.Options
----@return pdfreader.Image
 function Image.new(src, opts)
-	local opts = opts or { mode = 0 }
-	local self = setmetatable({}, Image)
-	self.src = src
-	self.mode = opts.mode
-	return self
+  return setmetatable({ src = src, mode = (opts or {}).mode or 0 }, Image)
 end
 
----
----@param buffer number
----@param scale? number
-function Image:display(buffer, scale)
-	local scale = scale or Image.DEFAULT_SCALE
-	api_render_image(buffer, self.src, scale)
+function Image:display(buffer, scale, on_shown, reserved_rows)
+  api.setup()
+  local native = images[self.src]
+  if native and not next(native.placements) then
+    native.sent = false
+  end
+
+  local width, height = dimensions(buffer, scale, reserved_rows)
+  local updated = false
+  local placement = api.placement.new(buffer, self.src, {
+    pos = { 1, 0 },
+    conceal = true,
+    width = width,
+    height = height,
+    on_update = function(p)
+      if updated then return end
+      updated = true
+      if on_shown then on_shown(p) end
+    end,
+  })
+  images[self.src] = placement.img
+  return placement
 end
 
----@param buffer number
+function Image.resize(placement, buffer, scale, reserved_rows)
+  if not placement or placement.closed then return end
+  local width, height = dimensions(buffer, scale, reserved_rows)
+  if placement.opts.width == width and placement.opts.height == height then return end
+  placement.opts.width, placement.opts.height = width, height
+  placement:update()
+end
+
 function Image:remove(buffer)
-	api_delete_image(buffer)
+  api.placement.clean(buffer)
 end
 
 return Image

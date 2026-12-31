@@ -113,8 +113,7 @@ local subcommand_tbl = {
 
 	["redrawPage"] = {
 		impl = function(state, args, opts)
-			local filepath = vim.fn.expand("%:p")
-			state:redraw(filepath)
+			state:redraw(vim.api.nvim_get_current_buf())
 		end,
 	},
 	["showToc"] = {
