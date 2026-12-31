@@ -52,17 +52,19 @@ end
 ---@param input_filepath string
 ---@param output_filepath string
 ---@return string
+---@return boolean success
 M.convert_pdf_to_png = function(input_filepath, output_filepath, config)
 	local cmd = get_magick_cmd_presets(input_filepath, output_filepath, config.mode)
-	execute_system_command(cmd)
-	return output_filepath
+	local result = execute_system_command(cmd)
+	return output_filepath, result.code == 0 and result.signal == 0
 end
 
 ---convert pdf to text by pdftotext
 ---@param filepath filepath
 ---@param page_number page_number
----@return string
-M.convert_pdf_to_text = function(filepath, page_number)
+---@param output_filepath string
+---@return boolean success
+M.convert_pdf_to_text = function(filepath, page_number, output_filepath)
 	local cmd = {
 		"pdftotext",
 		"-layout",
@@ -71,13 +73,10 @@ M.convert_pdf_to_text = function(filepath, page_number)
 		"-l",
 		page_number,
 		filepath,
-		"-",
+		output_filepath,
 	}
 	local result = execute_system_command(cmd)
-	if result.code == 0 then
-		return result.stdout
-	end
-	return ""
+	return result.code == 0 and result.signal == 0
 end
 
 ---@param filepath filepath

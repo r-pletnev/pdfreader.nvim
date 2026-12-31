@@ -50,6 +50,10 @@ Open a PDF as you would any file:
 :e ~/docs/paper.pdf
 ```
 
+Rendered pages are cached in Neovim's temporary directory for the current
+session. Each view mode has its own cache entries. Pages stay cached until
+Neovim exits, so temporary disk usage grows as you open more pages.
+
 ### Key mappings
 
 | Key | Action            |
